@@ -16,13 +16,6 @@ create table principals (
   active boolean not null default true
 );
 
-create table project_principals (
-  project_id uuid references projects(id) on delete cascade,
-  principal_id uuid references principals(id) on delete cascade,
-  role principal_role not null,
-  primary key (project_id, principal_id)
-);
-
 -- ============ PROJECTS ============
 create type project_status as enum
   ('ideation', 'designing', 'building', 'shipped', 'dormant', 'archived', 'killed');
@@ -45,6 +38,13 @@ create table projects (
   created_at timestamptz not null default now(),
   last_activity_at timestamptz not null default now(),
   archived_at timestamptz
+);
+
+create table project_principals (
+  project_id uuid references projects(id) on delete cascade,
+  principal_id uuid references principals(id) on delete cascade,
+  role principal_role not null,
+  primary key (project_id, principal_id)
 );
 
 -- ============ EXECUTION ============
