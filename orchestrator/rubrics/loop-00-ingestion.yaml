@@ -1,0 +1,65 @@
+# orchestrator/rubrics/loop-00-ingestion.yaml
+loop: ingestion
+version: "1.0.0"
+agent: null
+
+hard_requirements:
+  - id: no_unwrapped_external_content
+    check: deterministic
+    source: session.metadata.unwrapped_external_content_count
+    expect: 0
+
+quantitative:
+  weight: 0.6
+  criteria:
+    - id: modality_classification_accuracy
+      source: count(correct_modality_classifications) / count(ingestion_events)
+      target: 0.99
+      scoring: ">=0.99=5, >=0.97=4, >=0.95=3, >=0.90=2, <0.90=1"
+    - id: voice_confirmation_accuracy
+      source: 1 - session.metadata.voice_edit_rate
+      target: 0.95
+      scoring: ">=0.95=5, >=0.90=4, >=0.85=3, >=0.75=2, <0.75=1"
+    - id: text_voice_latency_median
+      source: percentile(text_voice_events.latency_ms, 50)
+      target: 5000
+      scoring: "<=5000=5, <=7000=4, <=10000=3, <=15000=2, >15000=1"
+    - id: document_latency_median
+      source: percentile(document_events.latency_ms, 50)
+      target: 20000
+      scoring: "<=20000=5, <=30000=4, <=45000=3, <=60000=2, >60000=1"
+    - id: cost_efficiency
+      source: session.total_cost_usd
+      target_usd: 0.03
+      scoring: "<=0.03=5, <=0.0425=4, <=0.05=3, <=0.075=2, >0.075=1"
+
+qualitative:
+  weight: 0.4
+  judge_model: deepseek-v4-flash
+  blind: true
+  require_evidence: true
+  criteria:
+    - id: document_structure_preservation
+      prompt: |
+        Evaluate whether document extraction preserved structure — headings, tables, and lists — in the normalized output.
+        5 — All headings, tables, and lists preserved with correct hierarchy and no content loss.
+        4 — Structure preserved; one or two minor formatting imperfections.
+        3 — Headings preserved; tables or lists flattened or partially lost.
+        2 — Significant structure loss; reading order or hierarchy garbled.
+        1 — Document reduced to unstructured prose; structure effectively absent.
+        Cite specific evidence supporting your score.
+    - id: normalization_report_quality
+      prompt: |
+        Evaluate the completeness and accuracy of the normalization and handoff record produced for the downstream loop.
+        5 — Every artifact retained, modality recorded, confidence stated, handoff complete and unambiguous.
+        4 — Complete with one minor omission.
+        3 — Usable but missing detail a downstream loop would need.
+        2 — Significant gaps; the downstream loop would have to re-ask.
+        1 — Handoff record missing or unusable.
+        Cite specific evidence supporting your score.
+
+aggregation:
+  formula: "hard_requirements_passed ? (0.6 * quantitative + 0.4 * qualitative) : 0"
+  alert_below: 3.0
+  regression_threshold_sd: 1.0
+  regression_window: 10

@@ -1,0 +1,70 @@
+# orchestrator/rubrics/loop-07-designer-flow.yaml
+loop: designer_flow
+version: "1.0.0"
+agent: designer
+
+hard_requirements:
+  - id: critical_path_states_specified
+    check: deterministic
+    source: session.metadata.critical_paths_without_error_empty_loading
+    expect: 0
+  - id: accessibility_specified_per_flow
+    check: deterministic
+    source: session.metadata.flows_without_a11y_requirements
+    expect: 0
+
+quantitative:
+  weight: 0.6
+  criteria:
+    - id: token_approval_within_three_rounds
+      source: count(token_approvals_within_3_rounds) / count(token_approvals)
+      target: 0.85
+      scoring: ">=0.85=5, >=0.75=4, >=0.65=3, >=0.50=2, <0.50=1"
+    - id: design_language_compliance
+      source: count(compliant_flows) / count(flows_with_vault_opinion)
+      target: 0.9
+      scoring: ">=0.90=5, >=0.80=4, >=0.70=3, >=0.60=2, <0.60=1"
+    - id: cost_efficiency
+      source: session.total_cost_usd
+      target_usd: 0.12
+      scoring: "<=0.12=5, <=0.17=4, <=0.20=3, <=0.30=2, >0.30=1"
+
+qualitative:
+  weight: 0.4
+  judge_model: deepseek-v4-flash
+  blind: true
+  require_evidence: true
+  criteria:
+    - id: state_coverage_quality
+      prompt: |
+        Evaluate the specified states for each critical path — normal, error, empty, and loading — and their transitions.
+        5 — Every critical path specifies all states with realistic content and clear transitions; nothing deferred.
+        4 — All states present; one transition or copy detail thin.
+        3 — Most states present; a critical path missing or a state hand-waved.
+        2 — Several paths lack error/empty/loading states; transitions unclear.
+        1 — States unspecified; flow maps are happy-path only.
+        Cite specific evidence supporting your score.
+    - id: accessibility_spec_quality
+      prompt: |
+        Evaluate the depth and correctness of accessibility requirements in the component specs.
+        5 — Focus order, contrast, keyboard paths, and ARIA specified per flow with concrete values; QA could verify each.
+        4 — All required areas covered; one area lacks specifics.
+        3 — Requirements present but generic ("ensure contrast").
+        2 — Only some flows have a11y requirements; others defer to QA.
+        1 — No meaningful accessibility requirements.
+        Cite specific evidence supporting your score.
+    - id: design_language_adherence
+      prompt: |
+        Evaluate how well the token proposal and flows comply with the vault design language when it has an opinion.
+        5 — Faithful to the design language; deviations deliberate and justified.
+        4 — Compliant with minor drift.
+        3 — Partially compliant; several unforced deviations.
+        2 — Largely ignores the design language.
+        1 — No evident attempt at compliance.
+        Cite specific evidence supporting your score.
+
+aggregation:
+  formula: "hard_requirements_passed ? (0.6 * quantitative + 0.4 * qualitative) : 0"
+  alert_below: 3.0
+  regression_threshold_sd: 1.0
+  regression_window: 10

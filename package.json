@@ -1,0 +1,28 @@
+{
+  "name": "tony",
+  "version": "0.1.0",
+  "private": true,
+  "description": "TONY — a virtual product organization on DeepSeek Harness (dsh) over Cordis",
+  "type": "module",
+  "workspaces": [
+    "orchestrator",
+    "dashboard"
+  ],
+  "scripts": {
+    "typecheck": "tsc --noEmit -p orchestrator",
+    "lint": "eslint orchestrator dashboard",
+    "dev": "dsh dev -c orchestrator/tony.config.ts",
+    "deploy": "dsh deploy -c orchestrator/tony.config.ts"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@deepseek-ai/dsh": "0.1.x"
+  },
+  "devDependencies": {
+    "typescript": "^5.5.0",
+    "eslint": "^9.0.0",
+    "@types/node": "^22.0.0"
+  }
+}

@@ -1,0 +1,78 @@
+# orchestrator/rubrics/loop-08-engineer.yaml
+loop: engineer_implementation
+version: "2.1.0"
+agent: engineer
+
+hard_requirements:
+  - id: no_secrets_committed
+    check: deterministic
+    query: "git log -p | secret-scan --fail-on-any"
+  - id: no_concurrency_conflicts
+    check: deterministic
+    query: "SELECT count(*) FROM touch_conflicts WHERE session_id = $1"
+    expect: 0
+  - id: self_tests_run
+    check: deterministic
+    source: session.metadata.self_tests_executed
+    expect: true
+
+quantitative:
+  weight: 0.6
+  criteria:
+    - id: first_attempt_deploy
+      source: session.metadata.deploy_attempts
+      target: 1
+      scoring: "1 attempt=5, 2=3, 3+=1"
+    - id: cost_per_task
+      source: session.total_cost_usd / session.metadata.task_count
+      target_usd: 8
+      scoring: "<=8=5, <=12=4, <=16=3, <=20=2, >20=1"
+    - id: cache_hit_rate
+      source: avg(agent_calls.cache_hit_rate)
+      target: 0.85
+      scoring: ">=0.85=5, >=0.70=4, >=0.50=3, >=0.30=2, <0.30=1"
+    - id: escalation_rate
+      source: count(escalations) / session.metadata.task_count
+      target: 0.1
+      scoring: "<=0.1=5, <=0.2=4, <=0.3=3, <=0.5=2, >0.5=1"
+
+qualitative:
+  weight: 0.4
+  judge_model: deepseek-v4-flash
+  blind: true
+  require_evidence: true
+  criteria:
+    - id: convention_adherence
+      prompt: |
+        Review the diff against the codebase's existing conventions
+        (naming, error handling, testing patterns, state management).
+        5 — Indistinguishable from existing code; a reviewer could not tell it was added later.
+        4 — Consistent with minor deviations that don't read as foreign.
+        3 — Mostly consistent; one or two clear departures.
+        2 — Several departures; reads as written by someone unfamiliar.
+        1 — Ignores existing conventions entirely.
+        Cite specific lines supporting your score.
+    - id: error_handling
+      prompt: |
+        Evaluate error handling on every path introduced by this diff.
+        5 — Every failure path handled, logged with context, surfaced honestly to the user.
+        4 — All significant paths handled; one minor path relies on a generic handler.
+        3 — Main paths handled; at least one unhandled failure mode.
+        2 — Several unhandled paths, or errors caught and swallowed.
+        1 — No meaningful error handling.
+        Cite specific lines.
+    - id: observability
+      prompt: |
+        Evaluate logging and instrumentation.
+        5 — Structured logs with correlation IDs on every request path; failures reach Sentry with diagnosable context.
+        4 — Good coverage; one path under-instrumented.
+        3 — Basic logging; would require reproduction to diagnose a production failure.
+        2 — Sparse logging; production failures would be opaque.
+        1 — None.
+        Cite specific lines.
+
+aggregation:
+  formula: "hard_requirements_passed ? (0.6 * quantitative + 0.4 * qualitative) : 0"
+  alert_below: 3.0
+  regression_threshold_sd: 1.0
+  regression_window: 10

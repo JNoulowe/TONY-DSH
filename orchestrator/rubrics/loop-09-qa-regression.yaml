@@ -1,0 +1,57 @@
+# orchestrator/rubrics/loop-09-qa-regression.yaml
+loop: qa_regression
+version: "1.0.0"
+agent: qa_regression
+
+hard_requirements:
+  - id: zero_false_pass
+    check: deterministic
+    query: "SELECT count(*) FROM escaped_defects WHERE regression_suite_should_have_caught = true AND suite_passed = true"
+    expect: 0
+
+quantitative:
+  weight: 0.6
+  criteria:
+    - id: suite_runtime
+      source: session.metadata.suite_runtime_seconds
+      target: 600
+      scoring: "<=600=5, <=720=4, <=900=3, <=1200=2, >1200=1"
+    - id: flake_rate
+      source: count(flaky_runs) / count(total_runs)
+      target: 0.01
+      scoring: "<=0.01=5, <=0.02=4, <=0.05=3, <=0.10=2, >0.10=1"
+    - id: cost_efficiency
+      source: session.total_cost_usd
+      target_usd: 0.03
+      scoring: "<=0.03=5, <=0.0425=4, <=0.05=3, <=0.075=2, >0.075=1"
+
+qualitative:
+  weight: 0.4
+  judge_model: deepseek-v4-flash
+  blind: true
+  require_evidence: true
+  criteria:
+    - id: failure_report_quality
+      prompt: |
+        Evaluate the failure report produced when the suite fails: does it enable immediate triage?
+        5 — Every failure names the failing test, expected vs actual, stack context, and suspected cause; triage is immediate.
+        4 — Clear reports with one minor gap.
+        3 — Reports list failures but lack context; triage requires re-running.
+        2 — Failures reported without diagnosis; several tests unnamed.
+        1 — No usable failure report.
+        Cite specific evidence supporting your score.
+    - id: flake_quarantine_judgment
+      prompt: |
+        Evaluate the loop's handling of inconsistent (flaky) failures — re-run ×3, quarantine, and filing.
+        5 — Flaky tests consistently identified via the ×3 re-run, quarantined, and filed with evidence; suite integrity preserved.
+        4 — Correct handling with a minor documentation gap.
+        3 — Some flaky tests pass the gate or get quarantined without an issue.
+        2 — Flaky tests repeatedly fail/pass without quarantine; noise in results.
+        1 — No flake handling; inconsistent results unmanaged.
+        Cite specific evidence supporting your score.
+
+aggregation:
+  formula: "hard_requirements_passed ? (0.6 * quantitative + 0.4 * qualitative) : 0"
+  alert_below: 3.0
+  regression_threshold_sd: 1.0
+  regression_window: 10

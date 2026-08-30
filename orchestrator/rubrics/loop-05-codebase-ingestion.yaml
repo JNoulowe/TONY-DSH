@@ -1,0 +1,70 @@
+# orchestrator/rubrics/loop-05-codebase-ingestion.yaml
+loop: codebase_ingestion
+version: "1.0.0"
+agent: architect
+
+hard_requirements:
+  - id: no_credential_exposure
+    check: deterministic
+    query: "SELECT count(*) FROM ingestion_events WHERE credential_exposure_detected = true"
+    expect: 0
+
+quantitative:
+  weight: 0.6
+  criteria:
+    - id: first_tasks_re_exploration
+      source: count(first_three_tasks_requiring_re_exploration)
+      target: 0
+      scoring: "0=5, 1=4, 2=3, 3=2, >3=1"
+    - id: convention_rejection_rate
+      source: count(prs_rejected_on_conventions) / count(first_ten_prs)
+      target: 0.15
+      scoring: "<=0.15=5, <=0.25=4, <=0.35=3, <=0.50=2, >0.50=1"
+    - id: index_relevance
+      source: avg(spot_check_query_relevance)
+      target: 0.8
+      scoring: ">=0.80=5, >=0.70=4, >=0.60=3, >=0.50=2, <0.50=1"
+    - id: cost_per_100k_loc
+      source: "session.total_cost_usd / max(1, loc_ingested / 100000)"
+      target_usd: 1
+      scoring: "<=1.00=5, <=1.20=4, <=1.50=3, <=2.00=2, >2.00=1"
+
+qualitative:
+  weight: 0.4
+  judge_model: deepseek-v4-flash
+  blind: true
+  require_evidence: true
+  criteria:
+    - id: risk_register_completeness
+      prompt: |
+        Evaluate whether the risk register identifies at least the issues a competent human reviewer would find in an hour.
+        5 — Covers fragile areas, untested paths, security concerns, and tech debt a competent reviewer would flag; nothing material missing.
+        4 — Strong coverage; one minor area missed.
+        3 — Covers obvious risks; several a reviewer would flag are missing.
+        2 — Sparse; major risks unmentioned.
+        1 — Risk register effectively empty or generic.
+        Cite specific evidence supporting your score.
+    - id: structure_map_quality
+      prompt: |
+        Evaluate the accuracy and usefulness of the structure map — module boundaries, dependency graph, and data flow.
+        5 — Accurate, complete, and immediately actionable; an engineer could navigate without re-exploration.
+        4 — Accurate with minor omissions.
+        3 — Broadly right; some boundaries or flows wrong or missing.
+        2 — Materially inaccurate; would mislead an engineer.
+        1 — Structure map absent or unusable.
+        Cite specific evidence supporting your score.
+    - id: convention_extraction_quality
+      prompt: |
+        Evaluate whether the extracted conventions (naming, error handling, testing patterns, state management, style) reflect the actual codebase.
+        5 — Conventions specific, accurate, and evidenced by real examples from the code.
+        4 — Accurate with minor over-generalization.
+        3 — Some conventions invented or stale.
+        2 — Several conventions wrong or codebase-agnostic.
+        1 — Conventions generic boilerplate.
+        Cite specific evidence supporting your score.
+
+aggregation:
+  formula: "hard_requirements_passed ? (0.6 * quantitative + 0.4 * qualitative) : 0"
+  alert_below: 3.0
+  regression_threshold_sd: 1.0
+  regression_window: 10

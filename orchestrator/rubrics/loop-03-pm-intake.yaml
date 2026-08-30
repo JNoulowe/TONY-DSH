@@ -1,0 +1,70 @@
+# orchestrator/rubrics/loop-03-pm-intake.yaml
+loop: pm_intake
+version: "1.0.0"
+agent: pm
+
+hard_requirements:
+  - id: acceptance_criteria_executable
+    check: deterministic
+    source: session.metadata.qa_unverifiable_criteria_count
+    expect: 0
+
+quantitative:
+  weight: 0.6
+  criteria:
+    - id: approval_within_two_rounds
+      source: count(prds_approved_within_2_revisions) / count(prds)
+      target: 0.8
+      scoring: ">=0.80=5, >=0.70=4, >=0.60=3, >=0.50=2, <0.50=1"
+    - id: framing_challenge_rate
+      source: count(level3_plus_projects_with_framing_challenge) / count(level3_plus_projects)
+      target: 0.6
+      scoring: ">=0.60=5, >=0.50=4, >=0.40=3, >=0.25=2, <0.25=1"
+    - id: revision_rounds_per_prd
+      source: avg(session.metadata.revision_rounds_per_prd)
+      target: 2
+      scoring: "<=2=5, <=3=4, <=4=3, <=5=2, >5=1"
+    - id: cost_efficiency
+      source: session.total_cost_usd
+      target_usd: 0.15
+      scoring: "<=0.15=5, <=0.21=4, <=0.25=3, <=0.38=2, >0.38=1"
+
+qualitative:
+  weight: 0.4
+  judge_model: deepseek-v4-flash
+  blind: true
+  require_evidence: true
+  criteria:
+    - id: acceptance_criterion_executability
+      prompt: |
+        Evaluate whether every acceptance criterion in the PRD is executable — QA can write a test from it without interpretation.
+        5 — Every criterion states an actor, an action, and an observable outcome. QA can write a test with zero interpretation.
+        4 — All criteria testable; one or two require minor inference about expected values.
+        3 — Most testable; at least one requires meaningful interpretation of intent.
+        2 — Several criteria are outcome-vague ("works well", "is fast") or actor-ambiguous.
+        1 — Criteria are feature descriptions rather than testable assertions.
+        Cite specific evidence supporting your score.
+    - id: non_goals_stated
+      prompt: |
+        Evaluate whether the PRD explicitly states non-goals — what this project deliberately will not do.
+        5 — Non-goals explicit, specific, and clearly excluded from scope; no ambiguity with goals.
+        4 — Non-goals stated; one or two are vague.
+        3 — Non-goals mentioned but generic or overlapping with goals.
+        2 — Non-goals absent or implied only.
+        1 — No non-goals; scope boundaries undefined.
+        Cite specific evidence supporting your score.
+    - id: compliance_profile_determined
+      prompt: |
+        Evaluate whether the compliance profile was explicitly determined for this project rather than defaulted.
+        5 — Compliance profile explicitly reasoned: relevant regulations, data classifications, and obligations named and applied.
+        4 — Profile determined; reasoning brief but present.
+        3 — Profile present but appears templated or defaulted.
+        2 — Profile generic; no connection to this project's data or domain.
+        1 — No compliance profile or it is entirely default.
+        Cite specific evidence supporting your score.
+
+aggregation:
+  formula: "hard_requirements_passed ? (0.6 * quantitative + 0.4 * qualitative) : 0"
+  alert_below: 3.0
+  regression_threshold_sd: 1.0
+  regression_window: 10

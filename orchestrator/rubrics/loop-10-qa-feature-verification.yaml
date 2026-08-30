@@ -1,0 +1,61 @@
+# orchestrator/rubrics/loop-10-qa-feature-verification.yaml
+loop: qa_feature_verification
+version: "1.0.0"
+agent: qa_feature
+
+hard_requirements:
+  - id: every_criterion_has_verdict
+    check: deterministic
+    source: session.metadata.criteria_without_verdict_count
+    expect: 0
+  - id: unverifiable_criteria_reported
+    check: deterministic
+    source: session.metadata.unverifiable_criteria_silently_skipped_count
+    expect: 0
+
+quantitative:
+  weight: 0.6
+  criteria:
+    - id: production_incidents_in_verified_paths
+      source: count(production_incidents_in_verified_paths)
+      target: 0
+      scoring: "0=5, 1=4, 2=3, 3=2, >3=1"
+    - id: verdict_evidence_rate
+      source: count(criteria_with_evidence) / count(criteria)
+      target: 1.0
+      scoring: "=1.0=5, >=0.98=4, >=0.95=3, >=0.90=2, <0.90=1"
+    - id: cost_efficiency
+      source: session.total_cost_usd
+      target_usd: 0.09
+      scoring: "<=0.09=5, <=0.13=4, <=0.15=3, <=0.23=2, >0.23=1"
+
+qualitative:
+  weight: 0.4
+  judge_model: deepseek-v4-flash
+  blind: true
+  require_evidence: true
+  criteria:
+    - id: verdict_evidence_quality
+      prompt: |
+        Evaluate whether each criterion verdict is backed by evidence that genuinely demonstrates the outcome (screen, network, console, database).
+        5 — Every verdict backed by concrete, unambiguous evidence that proves the observed state; no assertion without support.
+        4 — Strong evidence; one verdict relies on a screenshot alone where console data would help.
+        3 — Some verdicts asserted with thin or ambiguous evidence.
+        2 — Several verdicts unsupported or evidence contradicts the verdict.
+        1 — Verdicts without evidence.
+        Cite specific evidence supporting your score.
+    - id: user_experience_fidelity
+      prompt: |
+        Evaluate whether verification reflected real user flows rather than scripted happy paths.
+        5 — Interaction sequences mirror real user behavior, including realistic inputs, timing, and edge paths; outcomes match user-visible behavior.
+        4 — Mostly realistic; one interaction unnaturally scripted.
+        3 — Happy-path dominated; several realistic variations untested.
+        2 — Verification is mechanical clicks; misses real UX behavior.
+        1 — Does not reflect user experience at all.
+        Cite specific evidence supporting your score.
+
+aggregation:
+  formula: "hard_requirements_passed ? (0.6 * quantitative + 0.4 * qualitative) : 0"
+  alert_below: 3.0
+  regression_threshold_sd: 1.0
+  regression_window: 10

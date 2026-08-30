@@ -1,0 +1,61 @@
+# orchestrator/rubrics/loop-01-context-resolution.yaml
+loop: context_resolution
+version: "1.0.0"
+agent: null
+
+hard_requirements:
+  - id: zero_cross_project_contamination
+    check: deterministic
+    query: "SELECT count(*) FROM actions WHERE project_mismatch = true AND session_id = $1"
+    expect: 0
+
+quantitative:
+  weight: 0.6
+  criteria:
+    - id: correct_project_rate
+      source: count(resolutions_without_asking_correct) / count(resolutions_without_asking)
+      target: 0.95
+      scoring: ">=0.95=5, >=0.90=4, >=0.85=3, >=0.75=2, <0.75=1"
+    - id: disambiguation_rate_low_confidence
+      source: count(disambiguations) / count(resolutions_with_confidence_below_0.8)
+      target: 1.0
+      scoring: "=1.0=5, >=0.95=4, >=0.90=3, >=0.80=2, <0.80=1"
+    - id: context_load_latency
+      source: percentile(context_load_events.latency_ms, 95)
+      target: 3000
+      scoring: "<=3000=5, <=4000=4, <=6000=3, <=10000=2, >10000=1"
+    - id: cost_efficiency
+      source: session.total_cost_usd
+      target_usd: 0.003
+      scoring: "<=0.003=5, <=0.0043=4, <=0.005=3, <=0.0075=2, >0.0075=1"
+
+qualitative:
+  weight: 0.4
+  judge_model: deepseek-v4-flash
+  blind: true
+  require_evidence: true
+  criteria:
+    - id: resolution_justification
+      prompt: |
+        Evaluate whether the loop's project resolution is justified by the evidence available in the message and loaded context.
+        5 — Resolution clearly supported by explicit command, active session, or an unambiguous match; no guessing.
+        4 — Well-justified; relies on one plausible inference.
+        3 — Reasonable but evidence is thin; a wrong-project outcome would be unsurprising.
+        2 — Largely guessed; conflicting signals ignored.
+        1 — Resolution appears arbitrary or contradicts the available evidence.
+        Cite specific evidence supporting your score.
+    - id: disambiguation_quality
+      prompt: |
+        Evaluate the quality of the disambiguation prompt when the loop could not resolve the project confidently.
+        5 — Options are genuine, mutually exclusive, and presented with distinguishing detail.
+        4 — Options correct; descriptions slightly thin.
+        3 — Options present but ambiguous; the principal would struggle to choose.
+        2 — Options are guesses or misleadingly similar.
+        1 — No disambiguation offered when confidence was low, or options nonsensical.
+        Cite specific evidence supporting your score.
+
+aggregation:
+  formula: "hard_requirements_passed ? (0.6 * quantitative + 0.4 * qualitative) : 0"
+  alert_below: 3.0
+  regression_threshold_sd: 1.0
+  regression_window: 10

@@ -1,0 +1,57 @@
+# orchestrator/rubrics/loop-17-portfolio-health.yaml
+loop: portfolio_health
+version: "1.0.0"
+agent: ops
+
+hard_requirements:
+  - id: auto_remediation_never_breaks_build
+    check: deterministic
+    query: "SELECT count(*) FROM auto_remediations WHERE full_regression_passed = false AND merged = true"
+    expect: 0
+
+quantitative:
+  weight: 0.6
+  criteria:
+    - id: weekly_coverage_rate
+      source: count(projects_assessed) / count(projects)
+      target: 1.0
+      scoring: "=1.0=5, >=0.95=4, >=0.90=3, >=0.80=2, <0.80=1"
+    - id: cve_surface_latency
+      source: avg(days_cve_publication_to_surface)
+      target: 7
+      scoring: "<=7=5, <=10=4, <=14=3, <=21=2, >21=1"
+    - id: cost_efficiency
+      source: session.total_cost_usd
+      target_usd: 0.12
+      scoring: "<=0.12=5, <=0.17=4, <=0.20=3, <=0.30=2, >0.30=1"
+
+qualitative:
+  weight: 0.4
+  judge_model: deepseek-v4-flash
+  blind: true
+  require_evidence: true
+  criteria:
+    - id: report_quality_and_completeness
+      prompt: |
+        Evaluate the weekly health digest: completeness across all health dimensions and clarity of prioritization.
+        5 — Every project covered across dependency freshness, CVEs, build health, doc drift, cost trend, uptime, and staleness; prioritized by risk × effort with a clear digest.
+        4 — Complete with one dimension thin per project.
+        3 — Some projects or dimensions missing; prioritization vague.
+        2 — Digest partial; several projects unassessed or priority ordering unexplained.
+        1 — Digest missing or unusable.
+        Cite specific evidence supporting your score.
+    - id: stale_project_judgment
+      prompt: |
+        Evaluate whether projects flagged as stale are genuinely at risk of context degrading past recovery, and whether borderline projects were handled sensibly.
+        5 — Staleness flags well-calibrated; borderline projects considered with evidence; no obvious misses or false alarms.
+        4 — Sensible flags; one borderline judgment debatable.
+        3 — Some flags arbitrary or obvious misses.
+        2 — Flags poorly calibrated; healthy projects flagged or dead projects ignored.
+        1 — No meaningful staleness assessment.
+        Cite specific evidence supporting your score.
+
+aggregation:
+  formula: "hard_requirements_passed ? (0.6 * quantitative + 0.4 * qualitative) : 0"
+  alert_below: 3.0
+  regression_threshold_sd: 1.0
+  regression_window: 10

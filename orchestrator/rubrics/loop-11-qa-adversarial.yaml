@@ -1,0 +1,65 @@
+# orchestrator/rubrics/loop-11-qa-adversarial.yaml
+loop: qa_adversarial
+version: "1.0.0"
+agent: qa_adversarial
+
+hard_requirements:
+  - id: findings_gated_by_reproduction
+    check: deterministic
+    source: session.metadata.confirmed_findings_without_reproduction_gate
+    expect: 0
+
+quantitative:
+  weight: 0.6
+  criteria:
+    - id: reproduced_findings_per_feature
+      source: count(confirmed_reproduced_findings) / count(features)
+      target: 1.0
+      scoring: ">=1.0=5, >=0.5=4, >=0.25=3, >0=2, 0=1"
+    - id: risk_register_hit_rate
+      source: count(reproduced_findings_in_flagged_areas) / count(reproduced_findings)
+      target: 0.5
+      scoring: ">=0.50=5, >=0.40=4, >=0.30=3, >=0.20=2, <0.20=1"
+    - id: false_positive_rate
+      source: count(rejected_findings_after_gating) / count(candidate_findings)
+      target: 0.05
+      scoring: "<=0.05=5, <=0.10=4, <=0.15=3, <=0.25=2, >0.25=1"
+    - id: novel_patterns_captured
+      source: count(novel_attack_patterns_written_to_memory)
+      target: 1
+      scoring: ">=1=5, 0=1"
+    - id: cost_efficiency
+      source: session.total_cost_usd
+      target_usd: 0.6
+      scoring: "<=0.60=5, <=0.85=4, <=1.00=3, <=1.50=2, >1.50=1"
+
+qualitative:
+  weight: 0.4
+  judge_model: deepseek-v4-flash
+  blind: true
+  require_evidence: true
+  criteria:
+    - id: exploration_thoroughness
+      prompt: |
+        Evaluate whether the adversarial exploration genuinely probed the risk areas and attack surface rather than running superficial checks.
+        5 — Passes are hypothesis-driven, target the risk register and data model, and try realistic attacker sequences; coverage is deep and varied.
+        4 — Strong coverage; one pass is superficial.
+        3 — Some passes are generic; several flagged areas never probed.
+        2 — Mostly surface-level probing; risk areas largely ignored.
+        1 — No meaningful adversarial exploration.
+        Cite specific evidence supporting your score.
+    - id: candidate_finding_quality
+      prompt: |
+        Evaluate the documentation of candidate findings handed to reproduction synthesis.
+        5 — Each finding records hypothesis, probe, observation, and evidence so Loop 12 can reproduce deterministically.
+        4 — Well documented with one minor gap.
+        3 — Findings documented but some lack enough detail to reproduce.
+        2 — Findings vague; reproduction would require guesswork.
+        1 — Findings unactionable.
+        Cite specific evidence supporting your score.
+
+aggregation:
+  formula: "hard_requirements_passed ? (0.6 * quantitative + 0.4 * qualitative) : 0"
+  alert_below: 3.0
+  regression_threshold_sd: 1.0
+  regression_window: 10

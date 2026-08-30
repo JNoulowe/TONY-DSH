@@ -1,0 +1,57 @@
+# orchestrator/rubrics/loop-14-ops-provisioning.yaml
+loop: ops_provisioning
+version: "1.0.0"
+agent: ops
+
+hard_requirements:
+  - id: credentials_through_claude_handler
+    check: deterministic
+    query: "SELECT count(*) FROM credential_mutations WHERE handler != 'claude'"
+    expect: 0
+  - id: no_orphaned_resources
+    check: deterministic
+    query: "SELECT count(*) FROM resources WHERE orphaned = true AND session_id = $1"
+    expect: 0
+
+quantitative:
+  weight: 0.6
+  criteria:
+    - id: provision_verification_rate
+      source: count(resources_provisioned_and_verified) / count(resources_required)
+      target: 1.0
+      scoring: "=1.0=5, >=0.95=4, >=0.90=3, >=0.80=2, <0.80=1"
+    - id: cost_efficiency
+      source: session.total_cost_usd
+      target_usd: 0.06
+      scoring: "<=0.06=5, <=0.085=4, <=0.10=3, <=0.15=2, >0.15=1"
+
+qualitative:
+  weight: 0.4
+  judge_model: deepseek-v4-flash
+  blind: true
+  require_evidence: true
+  criteria:
+    - id: provisioning_report_quality
+      prompt: |
+        Evaluate the provisioning report: does it account for every required resource, its verification result, and the configuration applied?
+        5 — Every resource listed with verification evidence, config summary, and status; a human could audit the whole provision in minutes.
+        4 — Complete with one minor omission.
+        3 — Lists resources but verification evidence thin.
+        2 — Several resources unaccounted for or verification results missing.
+        1 — Report missing or unusable.
+        Cite specific evidence supporting your score.
+    - id: failure_cleanup_evidence
+      prompt: |
+        Evaluate whether the run's failure paths show orphan cleanup — no resource left behind when provisioning aborts.
+        5 — Abort paths explicitly clean up every partially-created resource; the report demonstrates it.
+        4 — Cleanup evident; one path undocumented.
+        3 — Cleanup mentioned but not demonstrated.
+        2 — No evidence of cleanup; orphaned resources likely.
+        1 — Failure paths leave resources behind.
+        Cite specific evidence supporting your score.
+
+aggregation:
+  formula: "hard_requirements_passed ? (0.6 * quantitative + 0.4 * qualitative) : 0"
+  alert_below: 3.0
+  regression_threshold_sd: 1.0
+  regression_window: 10

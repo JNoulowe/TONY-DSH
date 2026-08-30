@@ -1,0 +1,30 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Build output
+dist/
+.next/
+out/
+build/
+
+# Secrets — never commit
+.env
+.env.*
+!.env.example
+doppler-secrets.txt
+
+# Observability / tooling
+*.log
+coverage/
+.nyc_output/
+.sentryclirc
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/
+*.swp
+
+# The vault is a separate repo (git submodule)
+knowledge/

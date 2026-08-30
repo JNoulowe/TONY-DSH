@@ -1,0 +1,57 @@
+# orchestrator/rubrics/loop-20-learning-capture.yaml
+loop: learning_capture
+version: "1.0.0"
+agent: memory
+
+hard_requirements:
+  - id: zero_learnings_lost
+    check: deterministic
+    query: "SELECT count(*) FROM captured_learnings WHERE reached_queue = false"
+    expect: 0
+
+quantitative:
+  weight: 0.6
+  criteria:
+    - id: capture_to_acknowledgment_latency
+      source: session.metadata.acknowledgment_latency_seconds
+      target: 10
+      scoring: "<=10=5, <=15=4, <=20=3, <=30=2, >30=1"
+    - id: classification_acceptance_rate
+      source: count(learnings_accepted_without_correction) / count(learnings)
+      target: 0.7
+      scoring: ">=0.70=5, >=0.60=4, >=0.50=3, >=0.35=2, <0.35=1"
+    - id: cost_efficiency
+      source: session.total_cost_usd
+      target_usd: 0.06
+      scoring: "<=0.06=5, <=0.085=4, <=0.10=3, <=0.15=2, >0.15=1"
+
+qualitative:
+  weight: 0.4
+  judge_model: deepseek-v4-flash
+  blind: true
+  require_evidence: true
+  criteria:
+    - id: enrichment_quality
+      prompt: |
+        Evaluate the enrichment step — links to related entries, relevant projects, and prior decisions.
+        5 — Links are genuinely relevant and materially help retrieval; no filler links.
+        4 — Relevant; one link tangential.
+        3 — Some links generic or missing obvious relations.
+        2 — Enrichment sparse or mostly irrelevant.
+        1 — No meaningful enrichment.
+        Cite specific evidence supporting your score.
+    - id: placement_proposal_quality
+      prompt: |
+        Evaluate the suggested vault placement and classification for each captured learning.
+        5 — Placement specific and correct; a principal can accept with one tap and the entry lands where it belongs.
+        4 — Correct with minor ambiguity.
+        3 — Placement plausible but vague ("somewhere in principles").
+        2 — Several misclassifications or wrong sections.
+        1 — Placement absent or wrong.
+        Cite specific evidence supporting your score.
+
+aggregation:
+  formula: "hard_requirements_passed ? (0.6 * quantitative + 0.4 * qualitative) : 0"
+  alert_below: 3.0
+  regression_threshold_sd: 1.0
+  regression_window: 10

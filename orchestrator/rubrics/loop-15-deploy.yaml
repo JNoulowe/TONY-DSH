@@ -1,0 +1,61 @@
+# orchestrator/rubrics/loop-15-deploy.yaml
+loop: deploy
+version: "1.0.0"
+agent: ops
+
+hard_requirements:
+  - id: no_deploy_with_failing_gates
+    check: deterministic
+    source: session.metadata.deploys_with_failing_gates_count
+    expect: 0
+  - id: rollback_within_2min
+    check: deterministic
+    source: session.metadata.rollback_latency_seconds
+    expect: 120
+
+quantitative:
+  weight: 0.6
+  criteria:
+    - id: smoke_test_coverage
+      source: count(critical_paths_covered) / count(critical_paths)
+      target: 1.0
+      scoring: "=1.0=5, >=0.90=4, >=0.80=3, >=0.70=2, <0.70=1"
+    - id: platform_failure_independence
+      source: count(platforms_failed) / count(platforms_deployed)
+      target: 1.0
+      scoring: "=1.0=5, >=0.95=4, >=0.90=3, >=0.80=2, <0.80=1"
+    - id: cost_efficiency
+      source: session.total_cost_usd
+      target_usd: 0.03
+      scoring: "<=0.03=5, <=0.0425=4, <=0.05=3, <=0.075=2, >0.075=1"
+
+qualitative:
+  weight: 0.4
+  judge_model: deepseek-v4-flash
+  blind: true
+  require_evidence: true
+  criteria:
+    - id: smoke_test_quality
+      prompt: |
+        Evaluate whether smoke tests genuinely exercised the critical paths against production rather than superficial health checks.
+        5 — Smoke tests execute real user-critical flows against production with assertions on expected outcomes; a broken deploy fails them.
+        4 — Strong coverage; one path tested shallowly.
+        3 — Some critical paths only pinged; failures could slip through.
+        2 — Smoke tests mostly superficial; coverage gaps obvious.
+        1 — No meaningful smoke testing.
+        Cite specific evidence supporting your score.
+    - id: deploy_report_quality
+      prompt: |
+        Evaluate the deploy notification/report produced for the principal, per platform.
+        5 — Per-platform status, gate results, smoke results, and any rollback clearly reported; a principal knows the state at a glance.
+        4 — Clear with one minor omission.
+        3 — Status reported but gate/smoke detail thin.
+        2 — Report ambiguous about what actually deployed.
+        1 — No report or misleading.
+        Cite specific evidence supporting your score.
+
+aggregation:
+  formula: "hard_requirements_passed ? (0.6 * quantitative + 0.4 * qualitative) : 0"
+  alert_below: 3.0
+  regression_threshold_sd: 1.0
+  regression_window: 10
