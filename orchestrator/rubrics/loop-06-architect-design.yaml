@@ -1,0 +1,70 @@
+# orchestrator/rubrics/loop-06-architect-design.yaml
+loop: architect_design
+version: "1.0.0"
+agent: architect
+
+hard_requirements:
+  - id: zero_concurrency_conflicts
+    check: deterministic
+    query: "SELECT count(*) FROM touch_conflicts WHERE session_id = $1"
+    expect: 0
+
+quantitative:
+  weight: 0.6
+  criteria:
+    - id: risk_register_hit_rate
+      source: count(reproduced_bugs_in_flagged_areas) / count(reproduced_bugs)
+      target: 0.5
+      scoring: ">=0.50=5, >=0.40=4, >=0.30=3, >=0.20=2, <0.20=1"
+    - id: capability_gap_prebuild_rate
+      source: count(capability_gaps_found_prebuild) / count(capability_gaps)
+      target: 0.95
+      scoring: ">=0.95=5, >=0.90=4, >=0.85=3, >=0.75=2, <0.75=1"
+    - id: alternatives_per_adr
+      source: avg(adrs.alternatives_count)
+      target: 2.5
+      scoring: ">=2.5=5, >=2.0=4, >=1.5=3, >=1.0=2, <1.0=1"
+    - id: cost_efficiency
+      source: session.total_cost_usd
+      target_usd: 0.09
+      scoring: "<=0.09=5, <=0.13=4, <=0.15=3, <=0.23=2, >0.23=1"
+
+qualitative:
+  weight: 0.4
+  judge_model: deepseek-v4-flash
+  blind: true
+  require_evidence: true
+  criteria:
+    - id: adr_alternatives_genuineness
+      prompt: |
+        Evaluate whether the ADR alternatives are genuine rather than strawmen.
+        5 — Each alternative is one a competent engineer might actually choose; tradeoffs are specific to this project's constraints.
+        4 — Alternatives are real; tradeoffs stated somewhat generically.
+        3 — At least one alternative is plausible but its rejection is under-argued.
+        2 — Alternatives are largely strawmen; the decision was predetermined.
+        1 — No real alternatives; the ADR documents a choice rather than reasoning about one.
+        Cite specific evidence supporting your score.
+    - id: task_graph_quality
+      prompt: |
+        Evaluate whether the task graph (touches sets, dependencies, parallel-safety marks) is complete and coherent.
+        5 — Touches sets exhaustive and disjoint where parallel, dependencies explicit, parallel-safety marks credible; an engineer can execute without conflicts.
+        4 — Complete with one or two under-specified edges.
+        3 — Some tasks missing touches sets or dependencies; parallel marks optimistic.
+        2 — Touches sets overlap or omit real shared files; conflicts likely.
+        1 — Task graph absent or unusable.
+        Cite specific evidence supporting your score.
+    - id: risk_register_quality
+      prompt: |
+        Evaluate whether the risk register tells QA what to attack — specific, prioritized, and tied to actual design decisions.
+        5 — Specific, prioritized, and actionable; QA-Adversarial can convert it directly into probes.
+        4 — Good; one or two entries generic.
+        3 — Entries plausible but vague ("the API layer").
+        2 — Risk register boilerplate, disconnected from this design.
+        1 — No useful risk register.
+        Cite specific evidence supporting your score.
+
+aggregation:
+  formula: "hard_requirements_passed ? (0.6 * quantitative + 0.4 * qualitative) : 0"
+  alert_below: 3.0
+  regression_threshold_sd: 1.0
+  regression_window: 10

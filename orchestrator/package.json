@@ -1,0 +1,13 @@
+{
+  "name": "@tony/orchestrator",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "TONY's dsh plugins — agents, loops, tools, memory, evals",
+  "dependencies": {
+    "@deepseek-ai/dsh": "0.1.x"
+  },
+  "devDependencies": {
+    "typescript": "^5.5.0"
+  }
+}

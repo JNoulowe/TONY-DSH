@@ -1,0 +1,61 @@
+# orchestrator/rubrics/loop-13-review-chain.yaml
+loop: review_chain
+version: "1.0.0"
+agent: reviewer
+
+hard_requirements:
+  - id: zero_escaped_review_defects
+    check: deterministic
+    query: "SELECT count(*) FROM defects WHERE reviewer_should_have_caught = true AND pr_approved = true"
+    expect: 0
+
+quantitative:
+  weight: 0.6
+  criteria:
+    - id: wall_clock_time
+      source: session.metadata.review_wall_clock_seconds
+      target: 300
+      scoring: "<=300=5, <=360=4, <=450=3, <=600=2, >600=1"
+    - id: engineer_first_attempt_fix_rate
+      source: count(veto_fixes_succeeded_first_attempt) / count(vetoes)
+      target: 0.8
+      scoring: ">=0.80=5, >=0.70=4, >=0.60=3, >=0.50=2, <0.50=1"
+    - id: parallel_fanout_complete
+      source: count(reviews_with_all_three_parallel) / count(reviews)
+      target: 1.0
+      scoring: "=1.0=5, >=0.95=4, >=0.90=3, >=0.80=2, <0.80=1"
+    - id: cost_efficiency
+      source: session.total_cost_usd
+      target_usd: 0.09
+      scoring: "<=0.09=5, <=0.13=4, <=0.15=3, <=0.23=2, >0.23=1"
+
+qualitative:
+  weight: 0.4
+  judge_model: deepseek-v4-flash
+  blind: true
+  require_evidence: true
+  criteria:
+    - id: veto_reason_specificity
+      prompt: |
+        Evaluate whether veto reasons are specific and actionable enough for the Engineer to fix on the first attempt.
+        5 — Every veto names the exact location, the problem, and the expected change; fix is unambiguous.
+        4 — Specific and actionable; one reason needs minor interpretation.
+        3 — Vetoes identify the area but not the exact problem or expected change.
+        2 — Vetoes vague ("this won't work") or generic.
+        1 — Vetoes without reasons or reasons that don't map to code.
+        Cite specific evidence supporting your score.
+    - id: review_domain_coverage
+      prompt: |
+        Evaluate whether each reviewer actually checked its assigned domain — correctness/architecture/observability for Reviewer, authz/injection/secrets for Security, regulatory assertions for Compliance.
+        5 — Each domain genuinely examined with domain-specific findings; no role rubber-stamping.
+        4 — Strong coverage; one domain lightly examined.
+        3 — Some domains produce boilerplate; gaps in domain-specific checks.
+        2 — Several domains rubber-stamped or off-topic.
+        1 — Reviews are generic and could apply to any PR.
+        Cite specific evidence supporting your score.
+
+aggregation:
+  formula: "hard_requirements_passed ? (0.6 * quantitative + 0.4 * qualitative) : 0"
+  alert_below: 3.0
+  regression_threshold_sd: 1.0
+  regression_window: 10

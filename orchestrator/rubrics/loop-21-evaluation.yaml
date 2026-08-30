@@ -1,0 +1,61 @@
+# orchestrator/rubrics/loop-21-evaluation.yaml
+loop: evaluation
+version: "1.0.0"
+agent: null
+
+hard_requirements:
+  - id: every_loop_completion_scored
+    check: deterministic
+    query: "SELECT count(*) FROM loop_completions WHERE scored = false"
+    expect: 0
+
+quantitative:
+  weight: 0.6
+  criteria:
+    - id: regression_detection_latency
+      source: max(runs_between_baseline_drop_and_detection)
+      target: 10
+      scoring: "<=10=5, <=15=4, <=20=3, <=30=2, >30=1"
+    - id: tuning_change_measured_rate
+      source: count(tuning_changes_measured_pre_post) / count(tuning_changes)
+      target: 1.0
+      scoring: "=1.0=5, >=0.95=4, >=0.90=3, >=0.80=2, <0.80=1"
+    - id: score_outcome_correlation
+      source: corr(eval_scores, real_outcome_metrics)
+      target: 0.5
+      scoring: ">=0.50=5, >=0.40=4, >=0.30=3, >=0.20=2, <0.20=1"
+    - id: cost_efficiency
+      source: session.total_cost_usd
+      target_usd: 0.0018
+      scoring: "<=0.0018=5, <=0.0026=4, <=0.003=3, <=0.0045=2, >0.0045=1"
+
+qualitative:
+  weight: 0.4
+  judge_model: deepseek-v4-flash
+  blind: true
+  require_evidence: true
+  criteria:
+    - id: rubric_fidelity
+      prompt: |
+        Evaluate whether the recorded scores faithfully apply the loop's rubric to the observed run output.
+        5 — Scores follow rubric anchors exactly, hard requirements gated, evidence cited; scoring is reproducible from the record.
+        4 — Faithful with one minor deviation.
+        3 — Some scores diverge from the rubric anchors.
+        2 — Scores appear arbitrary or rubric misapplied.
+        1 — Scoring cannot be reconstructed from the record.
+        Cite specific evidence supporting your score.
+    - id: regression_attribution_quality
+      prompt: |
+        Evaluate the attribution step when a regression or drift is flagged: is the cause investigated and recorded?
+        5 — Every flag records investigated causes (model version, prompt version, context size, task mix) and a decision (revert or accept with explanation).
+        4 — Attribution attempted with one gap.
+        3 — Flags raised without meaningful attribution.
+        2 — Regressions flagged but no investigation; attribution guesses.
+        1 — No attribution; flags unexplained.
+        Cite specific evidence supporting your score.
+
+aggregation:
+  formula: "hard_requirements_passed ? (0.6 * quantitative + 0.4 * qualitative) : 0"
+  alert_below: 3.0
+  regression_threshold_sd: 1.0
+  regression_window: 10

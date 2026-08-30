@@ -1,0 +1,57 @@
+# orchestrator/rubrics/loop-22-capability-onboarding.yaml
+loop: capability_onboarding
+version: "1.0.0"
+agent: ops
+
+hard_requirements:
+  - id: verification_confirms_real_functionality
+    check: deterministic
+    source: session.metadata.verified_with_real_test_call
+    expect: true
+
+quantitative:
+  weight: 0.6
+  criteria:
+    - id: gap_detection_before_block_rate
+      source: count(gaps_detected_before_engineer_blocked) / count(capability_gaps)
+      target: 0.95
+      scoring: ">=0.95=5, >=0.90=4, >=0.85=3, >=0.75=2, <0.75=1"
+    - id: guided_setup_no_external_docs_rate
+      source: count(setups_completed_without_external_docs) / count(guided_setups)
+      target: 0.8
+      scoring: ">=0.80=5, >=0.70=4, >=0.60=3, >=0.50=2, <0.50=1"
+    - id: cost_efficiency
+      source: session.total_cost_usd
+      target_usd: 0.03
+      scoring: "<=0.03=5, <=0.0425=4, <=0.05=3, <=0.075=2, >0.075=1"
+
+qualitative:
+  weight: 0.4
+  judge_model: deepseek-v4-flash
+  blind: true
+  require_evidence: true
+  criteria:
+    - id: setup_guidance_quality
+      prompt: |
+        Evaluate the step-by-step guided setup: is it clear, correct, and self-contained so the principal never consults external docs?
+        5 — Every step precise, ordered, and sufficient; the principal completes OAuth/keys without external documentation.
+        4 — Clear with one step under-specified.
+        3 — Several steps vague; principal likely needs external docs.
+        2 — Guidance confusing or partially wrong.
+        1 — No usable guidance.
+        Cite specific evidence supporting your score.
+    - id: registration_completeness
+      prompt: |
+        Evaluate the capability registration: capability table entry, allowlists, and entity assignment.
+        5 — Registration complete and accurate; allowlists scoped, entities assigned, blocked work resumed cleanly.
+        4 — Complete with one minor gap.
+        3 — Registered but allowlists or entity assignment incomplete.
+        2 — Registration errors; capability unusable as configured.
+        1 — No meaningful registration.
+        Cite specific evidence supporting your score.
+
+aggregation:
+  formula: "hard_requirements_passed ? (0.6 * quantitative + 0.4 * qualitative) : 0"
+  alert_below: 3.0
+  regression_threshold_sd: 1.0
+  regression_window: 10

@@ -1,0 +1,10 @@
+# orgo/tony-qa.yaml
+base: ubuntu-24.04-desktop
+display: { resolution: "1920x1080", scaling: 1 }
+packages: [chromium, firefox, nodejs-22, pnpm]
+tools:
+  - playwright          # driving + repro synthesis
+  - maestro             # mobile flows
+  - devtools-protocol   # network + console inspection
+network: { allowOutbound: true, recordHar: true }
+capture: { screenshotOnAction: true, videoOnFailure: true }

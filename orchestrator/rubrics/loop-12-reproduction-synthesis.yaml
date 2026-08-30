@@ -1,0 +1,61 @@
+# orchestrator/rubrics/loop-12-reproduction-synthesis.yaml
+loop: reproduction_synthesis
+version: "1.0.0"
+agent: qa_adversarial
+
+hard_requirements:
+  - id: every_confirmed_bug_has_deterministic_repro
+    check: deterministic
+    source: session.metadata.confirmed_bugs_without_repro_count
+    expect: 0
+  - id: confirmed_bugs_enter_permanent_suite
+    check: deterministic
+    source: session.metadata.confirmed_bugs_not_in_suite_count
+    expect: 0
+
+quantitative:
+  weight: 0.6
+  criteria:
+    - id: deterministic_repro_rate
+      source: count(findings_reproduced_3_of_3) / count(candidate_findings)
+      target: 1.0
+      scoring: "=1.0=5, >=0.95=4, >=0.90=3, >=0.80=2, <0.80=1"
+    - id: flaky_finding_rate
+      source: count(flaky_findings) / count(candidate_findings)
+      target: 0.1
+      scoring: "<=0.10=5, <=0.20=4, <=0.30=3, <=0.50=2, >0.50=1"
+    - id: cost_per_finding
+      source: session.total_cost_usd / count(candidate_findings)
+      target_usd: 0.05
+      scoring: "<=0.05=5, <=0.06=4, <=0.08=3, <=0.10=2, >0.10=1"
+
+qualitative:
+  weight: 0.4
+  judge_model: deepseek-v4-flash
+  blind: true
+  require_evidence: true
+  criteria:
+    - id: repro_script_quality
+      prompt: |
+        Evaluate the quality of the synthesized reproduction scripts.
+        5 — Script is minimal, deterministic, environment-independent, and isolates the bug precisely; runs clean in any sandbox.
+        4 — Deterministic with minor fragility (timing or selector coupling).
+        3 — Reproduces but brittle; would likely flake in CI.
+        2 — Script frequently fails to reproduce or reproduces unrelated behavior.
+        1 — No usable repro script.
+        Cite specific evidence supporting your score.
+    - id: classification_judgment
+      prompt: |
+        Evaluate the loop's classification of findings (confirmed vs flaky vs rejected) across the three runs.
+        5 — Classification follows the 3-run rule with sensible treatment of edge cases; logs justify each decision.
+        4 — Correct classifications; one judgment call under-documented.
+        3 — Some classifications arguable or inconsistent with the run results.
+        2 — Classifications appear arbitrary; flaky findings treated as confirmed or vice versa.
+        1 — No consistent classification; rejected findings not fed back to tuning.
+        Cite specific evidence supporting your score.
+
+aggregation:
+  formula: "hard_requirements_passed ? (0.6 * quantitative + 0.4 * qualitative) : 0"
+  alert_below: 3.0
+  regression_threshold_sd: 1.0
+  regression_window: 10

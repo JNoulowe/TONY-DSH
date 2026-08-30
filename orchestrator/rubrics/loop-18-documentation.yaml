@@ -1,0 +1,61 @@
+# orchestrator/rubrics/loop-18-documentation.yaml
+loop: documentation
+version: "1.0.0"
+agent: documentation
+
+hard_requirements:
+  - id: documented_commands_execute
+    check: deterministic
+    source: session.metadata.documented_commands_failed_count
+    expect: 0
+
+quantitative:
+  weight: 0.6
+  criteria:
+    - id: command_execution_rate
+      source: count(commands_executed) / count(commands_documented)
+      target: 1.0
+      scoring: "=1.0=5, >=0.95=4, >=0.90=3, >=0.80=2, <0.80=1"
+    - id: doc_drift_detection_latency
+      source: avg(days_drift_to_detection)
+      target: 7
+      scoring: "<=7=5, <=10=4, <=14=3, <=21=2, >21=1"
+    - id: changelog_coverage
+      source: count(user_visible_changes_with_changelog_entry) / count(user_visible_changes)
+      target: 1.0
+      scoring: "=1.0=5, >=0.95=4, >=0.90=3, >=0.80=2, <0.80=1"
+    - id: cost_efficiency
+      source: session.total_cost_usd
+      target_usd: 0.03
+      scoring: "<=0.03=5, <=0.0425=4, <=0.05=3, <=0.075=2, >0.075=1"
+
+qualitative:
+  weight: 0.4
+  judge_model: deepseek-v4-flash
+  blind: true
+  require_evidence: true
+  criteria:
+    - id: documentation_quality
+      prompt: |
+        Evaluate the accuracy, completeness, and structure of the updated documentation.
+        5 — Accurate, complete, well-structured, and consistent with existing docs; a reader can act on it without guessing.
+        4 — Solid with one minor inaccuracy or gap.
+        3 — Mostly accurate; some sections vague or stale.
+        2 — Several inaccuracies or significant gaps.
+        1 — Documentation wrong or misleading.
+        Cite specific evidence supporting your score.
+    - id: drift_detection_thoroughness
+      prompt: |
+        Evaluate whether the drift check identified all docs affected by the diff, including the ADR index and runbooks.
+        5 — Every affected doc identified and updated or explicitly marked; no drift left behind.
+        4 — One affected doc missed or partially updated.
+        3 — Several affected docs missed; drift likely remains.
+        2 — Drift check superficial; most affected docs untouched.
+        1 — No drift analysis performed.
+        Cite specific evidence supporting your score.
+
+aggregation:
+  formula: "hard_requirements_passed ? (0.6 * quantitative + 0.4 * qualitative) : 0"
+  alert_below: 3.0
+  regression_threshold_sd: 1.0
+  regression_window: 10

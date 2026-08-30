@@ -1,0 +1,61 @@
+# orchestrator/rubrics/loop-04-iteration-intake.yaml
+loop: iteration_intake
+version: "1.0.0"
+agent: pm
+
+hard_requirements:
+  - id: architectural_impacts_escalated
+    check: deterministic
+    source: session.metadata.architectural_impacts_absorbed_count
+    expect: 0
+
+quantitative:
+  weight: 0.6
+  criteria:
+    - id: out_of_radius_regression_rate
+      source: count(regressions_outside_declared_radius) / count(iterations)
+      target: 0.1
+      scoring: "<=0.10=5, <=0.15=4, <=0.20=3, <=0.30=2, >0.30=1"
+    - id: adr_reference_rate
+      source: count(change_specs_referencing_relevant_adrs) / count(change_specs_with_relevant_adrs)
+      target: 0.9
+      scoring: ">=0.90=5, >=0.80=4, >=0.70=3, >=0.60=2, <0.60=1"
+    - id: cost_vs_pm_intake
+      source: session.total_cost_usd / pm_intake_session.total_cost_usd
+      target: 0.3
+      scoring: "<=0.30=5, <=0.40=4, <=0.55=3, <=0.75=2, >0.75=1"
+    - id: cost_efficiency
+      source: session.total_cost_usd
+      target_usd: 0.03
+      scoring: "<=0.03=5, <=0.0425=4, <=0.05=3, <=0.075=2, >0.075=1"
+
+qualitative:
+  weight: 0.4
+  judge_model: deepseek-v4-flash
+  blind: true
+  require_evidence: true
+  criteria:
+    - id: blast_radius_reasoning
+      prompt: |
+        Evaluate the change spec's blast-radius declaration: does it credibly and completely bound what the change can affect?
+        5 — Blast radius specific, complete, and grounded in the actual code paths; QA can target regressions accordingly.
+        4 — Credible with one under-scoped area.
+        3 — Plausible but generic; several affected areas unmentioned.
+        2 — Blast radius materially wrong or missing key areas.
+        1 — No meaningful blast-radius analysis.
+        Cite specific evidence supporting your score.
+    - id: change_acceptance_criteria_executability
+      prompt: |
+        Evaluate whether the change spec's acceptance criteria and regression risk areas are executable without interpretation.
+        5 — Every criterion testable as written; regression risk areas named and specific.
+        4 — Testable with minor inference.
+        3 — Some criteria vague; QA would need interpretation.
+        2 — Several criteria outcome-vague; regression areas generic.
+        1 — Acceptance criteria are change descriptions, not testable assertions.
+        Cite specific evidence supporting your score.
+
+aggregation:
+  formula: "hard_requirements_passed ? (0.6 * quantitative + 0.4 * qualitative) : 0"
+  alert_below: 3.0
+  regression_threshold_sd: 1.0
+  regression_window: 10

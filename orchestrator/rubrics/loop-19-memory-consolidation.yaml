@@ -1,0 +1,65 @@
+# orchestrator/rubrics/loop-19-memory-consolidation.yaml
+loop: memory_consolidation
+version: "1.0.0"
+agent: memory
+
+hard_requirements:
+  - id: no_auto_commits_to_vault
+    check: deterministic
+    query: "SELECT count(*) FROM vault_commits WHERE auto_committed = true"
+    expect: 0
+  - id: tuning_proposals_carry_measurement
+    check: deterministic
+    source: session.metadata.tuning_proposals_without_measurement_count
+    expect: 0
+
+quantitative:
+  weight: 0.6
+  criteria:
+    - id: skill_retrieval_rate
+      source: count(tasks_where_skill_retrieved_and_used) / count(tasks_with_applicable_skill)
+      target: 0.6
+      scoring: ">=0.60=5, >=0.50=4, >=0.40=3, >=0.25=2, <0.25=1"
+    - id: token_reduction_on_skill_tasks
+      source: 1 - (avg(tokens_with_skill) / avg(tokens_without_skill))
+      target: 0.2
+      scoring: ">=0.20=5, >=0.15=4, >=0.10=3, >=0.05=2, <0.05=1"
+    - id: vault_proposal_acceptance_rate
+      source: count(vault_proposals_accepted) / count(vault_proposals)
+      target: 0.5
+      scoring: ">=0.50=5, >=0.40=4, >=0.30=3, >=0.20=2, <0.20=1"
+    - id: cost_efficiency
+      source: session.total_cost_usd
+      target_usd: 0.03
+      scoring: "<=0.03=5, <=0.0425=4, <=0.05=3, <=0.075=2, >0.075=1"
+
+qualitative:
+  weight: 0.4
+  judge_model: deepseek-v4-flash
+  blind: true
+  require_evidence: true
+  criteria:
+    - id: skill_synthesis_quality
+      prompt: |
+        Evaluate the quality of synthesized skills — are they general, accurate, and actionable rather than overfit to one task?
+        5 — Skills capture transferable procedure with clear applicability conditions; a fresh agent can apply them without the source session.
+        4 — General and actionable; one skill overfit or vague.
+        3 — Some skills are task-specific rewrites of the original transcript.
+        2 — Several skills are noise or mis-generalized.
+        1 — Skills unusable or wrong.
+        Cite specific evidence supporting your score.
+    - id: proposal_quality
+      prompt: |
+        Evaluate the tuning and vault proposals: are they specific, carry a predicted effect, and target real observed signals?
+        5 — Each proposal names a specific change, the evidence behind it, and a measurable predicted effect.
+        4 — Specific with a slightly vague prediction.
+        3 — Some proposals lack evidence or predicted effect.
+        2 — Proposals are generic suggestions with no measurement.
+        1 — Proposals are noise.
+        Cite specific evidence supporting your score.
+
+aggregation:
+  formula: "hard_requirements_passed ? (0.6 * quantitative + 0.4 * qualitative) : 0"
+  alert_below: 3.0
+  regression_threshold_sd: 1.0
+  regression_window: 10

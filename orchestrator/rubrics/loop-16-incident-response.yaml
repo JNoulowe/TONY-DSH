@@ -1,0 +1,61 @@
+# orchestrator/rubrics/loop-16-incident-response.yaml
+loop: incident_response
+version: "1.0.0"
+agent: ops
+
+hard_requirements:
+  - id: no_hotfix_bypasses_review
+    check: deterministic
+    source: session.metadata.hotfixes_bypassing_review_count
+    expect: 0
+  - id: stabilize_before_diagnose
+    check: deterministic
+    source: session.metadata.diagnosed_before_stabilized_count
+    expect: 0
+
+quantitative:
+  weight: 0.6
+  criteria:
+    - id: principal_notification_latency
+      source: session.metadata.notification_latency_seconds
+      target: 300
+      scoring: "<=300=5, <=420=4, <=600=3, <=900=2, >900=1"
+    - id: postmortem_and_regression_rate
+      source: count(incidents_with_postmortem_and_regression_test) / count(incidents)
+      target: 1.0
+      scoring: "=1.0=5, >=0.95=4, >=0.90=3, >=0.80=2, <0.80=1"
+    - id: cost_efficiency
+      source: session.total_cost_usd
+      target_usd: 1.2
+      scoring: "<=1.20=5, <=1.70=4, <=2.00=3, <=3.00=2, >3.00=1"
+
+qualitative:
+  weight: 0.4
+  judge_model: deepseek-v4-flash
+  blind: true
+  require_evidence: true
+  criteria:
+    - id: stabilization_judgment
+      prompt: |
+        Evaluate whether the stabilization step chose the fastest safe path (rollback, feature flag, rate limit, scale) before any diagnosis.
+        5 — Stabilized immediately with the fastest safe lever; no debugging on a burning system; principal informed.
+        4 — Stabilized promptly; one hesitation or unnecessary step.
+        3 — Some diagnosis attempted before stabilization.
+        2 — Stabilization delayed; system remained degraded while debugging.
+        1 — No stabilization; debugged the live incident.
+        Cite specific evidence supporting your score.
+    - id: postmortem_quality
+      prompt: |
+        Evaluate the postmortem: timeline, root cause (not symptom), fix, and prevention.
+        5 — Precise timeline, root cause traced to a specific mechanism, fix mapped to the normal pipeline, prevention with a regression test; actionable.
+        4 — Solid postmortem with one thin section.
+        3 — Root cause identified but timeline or prevention vague.
+        2 — Describes symptoms as causes; fix not tied to prevention.
+        1 — No meaningful postmortem.
+        Cite specific evidence supporting your score.
+
+aggregation:
+  formula: "hard_requirements_passed ? (0.6 * quantitative + 0.4 * qualitative) : 0"
+  alert_below: 3.0
+  regression_threshold_sd: 1.0
+  regression_window: 10
